@@ -106,9 +106,10 @@ http_request_t *hs_server_accept_connection(http_server_t *server,
   http_request_t *request = NULL;
   int sock = 0;
 
+  server->len = sizeof(server->addr);
   sock = accept(server->socket, (struct sockaddr *)&server->addr, &server->len);
 
-  if (sock > 0) {
+  if (sock >= 0) {
     int flags = fcntl(sock, F_GETFL, 0);
     fcntl(sock, F_SETFL, flags | O_NONBLOCK);
 
