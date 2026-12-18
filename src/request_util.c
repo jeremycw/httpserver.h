@@ -39,13 +39,15 @@ http_string_t hs_request_header(http_request_t *request, char const *key) {
     if (token.type == HSH_TOK_HEADER_KEY && token.len == len) {
       if (_hs_case_insensitive_cmp(&request->buffer.buf[token.index], key,
                                    len)) {
+        if (i + 1 >= request->tokens.size)
+          return (http_string_t){0, 0};
         token = request->tokens.buf[i + 1];
         return (http_string_t){.buf = &request->buffer.buf[token.index],
                                .len = token.len};
       }
     }
   }
-  return (http_string_t){};
+  return (http_string_t){0, 0};
 }
 
 void hs_request_detect_keep_alive_flag(http_request_t *request) {
@@ -64,8 +66,12 @@ void hs_request_detect_keep_alive_flag(http_request_t *request) {
 
 int _hs_get_header_key_val(http_request_t *request, http_string_t *key,
                            http_string_t *val, int iter) {
+  if (iter >= request->tokens.size)
+    return 0;
   struct hsh_token_s token = request->tokens.buf[iter];
   if (request->tokens.buf[iter].type == HSH_TOK_HEADERS_DONE)
+    return 0;
+  if (iter + 1 >= request->tokens.size)
     return 0;
   *key = (http_string_t){.buf = &request->buffer.buf[token.index],
                          .len = token.len};
@@ -106,6 +112,8 @@ void hs_request_set_keep_alive_flag(http_request_t *request, int directive) {
 }
 
 http_string_t hs_request_chunk(struct http_request_s *request) {
+  if (request->tokens.size <= 0)
+    return (http_string_t){0, 0};
   struct hsh_token_s token = request->tokens.buf[request->tokens.size - 1];
   return (http_string_t){.buf = &request->buffer.buf[token.index],
                          .len = token.len};

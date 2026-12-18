@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,6 +36,12 @@ ssize_t hs_test_write(int fd, char const *data, size_t size) {
         memcpy(captured_write_buf + captured_write_size, data, size);
         captured_write_size += size;
         return size;
+      case HS_TEST_WRITE_EAGAIN:
+        errno = EAGAIN;
+        return -1;
+      case HS_TEST_WRITE_ECONNRESET:
+        errno = ECONNRESET;
+        return -1;
     }
     return 0;
   } else {
@@ -73,6 +80,50 @@ MunitResult test_write_socket_partial(const MunitParameter params[], void* data)
 
   munit_assert_int(rc, ==, HS_WRITE_RC_CONTINUE);
 
+  hs_test_enable_write_stub(0);
+  destroy_test_request(request);
+
+  return MUNIT_OK;
+}
+
+MunitResult test_write_socket_stale_errno(const MunitParameter params[], void* data) {
+  (void)params;
+  (void)data;
+
+  struct http_request_s* request = setup_test_request();
+  request->buffer.length = 512;
+
+  hs_test_write_mode = HS_TEST_WRITE_SUCCESS;
+  hs_test_enable_write_stub(1);
+  errno = EPIPE;
+  enum hs_write_rc_e rc = hs_write_socket(request);
+  errno = 0;
+
+  munit_assert_int(rc, ==, HS_WRITE_RC_SUCCESS_CLOSE);
+
+  hs_test_enable_write_stub(0);
+  destroy_test_request(request);
+
+  return MUNIT_OK;
+}
+
+MunitResult test_write_socket_error_codes(const MunitParameter params[], void* data) {
+  (void)params;
+  (void)data;
+
+  struct http_request_s* request = setup_test_request();
+  request->buffer.length = 512;
+
+  hs_test_enable_write_stub(1);
+
+  hs_test_write_mode = HS_TEST_WRITE_EAGAIN;
+  munit_assert_int(hs_write_socket(request), ==, HS_WRITE_RC_CONTINUE);
+
+  hs_test_write_mode = HS_TEST_WRITE_ECONNRESET;
+  munit_assert_int(hs_write_socket(request), ==, HS_WRITE_RC_SOCKET_ERR);
+
+  errno = 0;
+  hs_test_enable_write_stub(0);
   destroy_test_request(request);
 
   return MUNIT_OK;

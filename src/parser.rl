@@ -62,7 +62,7 @@
   action done_headers {
     buffer->after_headers_index = p - buffer->buf + 1;
     parser->content_remaining = parser->content_length;
-    parser->token = (struct hsh_token_s){ };
+    memset(&parser->token, 0, sizeof(parser->token));
     parser->token.type = HSH_TOK_HEADERS_DONE;
     HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_TOKEN_READY);
     if (HTTP_FLAG_CHECK(parser->flags, HSH_P_FLAG_CHUNKED)) {
@@ -107,7 +107,7 @@
 
   action chunk_read {
     char* last_body_byte = buffer->buf + parser->token.index + parser->content_length - 1;
-    if (pe >= last_body_byte) {
+    if (pe > last_body_byte) {
       p = last_body_byte;
       parser->token.len = parser->content_length;
       HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_TOKEN_READY);
@@ -116,10 +116,13 @@
     // The current chunk is at the end of the buffer and the buffer cannot be expanded.
     // Move the remaining contents of the buffer to just after the headers to free up
     // capacity in the buffer.
-    } else if (p - buffer->buf + parser->content_length > max_buf_capacity) {
-      memcpy(buffer->buf + buffer->after_headers_index, p, pe - p);
-      buffer->length = buffer->after_headers_index + pe - p;
-      p = buffer->buf + buffer->after_headers_index;
+    } else if (parser->token.index > buffer->after_headers_index &&
+               parser->token.index + parser->content_length > max_buf_capacity) {
+      int rem = pe - (buffer->buf + parser->token.index);
+      memmove(buffer->buf + buffer->after_headers_index,
+              buffer->buf + parser->token.index, rem);
+      buffer->length = buffer->after_headers_index + rem;
+      p = buffer->buf + buffer->length;
       parser->token.index = buffer->after_headers_index;
       parser->sequence_id = buffer->sequence_id;
       fhold;
@@ -143,7 +146,7 @@
     parser->token.len = parser->content_length;
     HTTP_FLAG_SET(parser->token.flags, HSH_TOK_FLAG_SMALL_BODY);
     char* last_body_byte = buffer->buf + parser->token.index + parser->content_length - 1;
-    if (pe >= last_body_byte) {
+    if (pe > last_body_byte) {
       HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_TOKEN_READY);
       HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_DONE);
     }
@@ -155,7 +158,7 @@
   action large_body_read {
     parser->token.index = buffer->after_headers_index;
     char* last_body_byte = buffer->buf + buffer->after_headers_index + parser->content_remaining - 1;
-    if (pe >= last_body_byte) {
+    if (pe > last_body_byte) {
       parser->token.flags = HSH_TOK_FLAG_BODY_FINAL;
       parser->token.len = parser->content_remaining;
       parser->content_remaining = 0;
@@ -174,7 +177,9 @@
   }
 
   action error {
-    // parser->rc = (int8_t)HSH_PARSER_ERR;
+    parser->token.type = HSH_TOK_ERR;
+    HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_TOKEN_READY);
+    HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_DONE);
     fbreak;
   }
 
@@ -220,7 +225,7 @@
 
   chunk_end := ( crlf ( chunk | zero_chunk ) ) $!error;
 
-  chunked_body := ( chunk* zero_chunk ) $!error;
+  chunked_body := ( chunk | zero_chunk ) $!error;
 
   small_body := any+ >body $small_body_read;
 
@@ -239,8 +244,7 @@ void hsh_parser_init(struct hsh_parser_s* parser) {
 }
 
 struct hsh_token_s hsh_parser_exec(struct hsh_parser_s* parser, struct hsh_buffer_s* buffer, int max_buf_capacity) {
-  struct hsh_token_s none = {};
-  none.type = HSH_TOK_NONE;
+  struct hsh_token_s none = {HSH_TOK_NONE, 0, 0, 0};
   if (HTTP_FLAG_CHECK(parser->flags, HSH_P_FLAG_DONE) || parser->sequence_id == buffer->sequence_id) {
     return none;
   }

@@ -18,33 +18,33 @@ ssize_t hs_test_write(int fd, char const *data, size_t size);
 // chunked the chunk_cb callback will be invoked signalling to the user code
 // that another chunk is ready to be written.
 enum hs_write_rc_e hs_write_socket(http_request_t *request) {
-  int bytes =
-      write(request->socket, request->buffer.buf + request->bytes_written,
-            request->buffer.length - request->bytes_written);
+  ssize_t bytes;
+  do {
+    bytes = write(request->socket, request->buffer.buf + request->bytes_written,
+                  request->buffer.length - request->bytes_written);
+  } while (bytes < 0 && errno == EINTR);
+
+  if (bytes < 0) {
+    if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      return HS_WRITE_RC_CONTINUE;
+    }
+    return HS_WRITE_RC_SOCKET_ERR;
+  }
+
   if (bytes > 0)
     request->bytes_written += bytes;
 
-  enum hs_write_rc_e rc = HS_WRITE_RC_SUCCESS;
-
-  if (errno == EPIPE) {
-    rc = HS_WRITE_RC_SOCKET_ERR;
+  if (request->bytes_written != request->buffer.length) {
+    // All bytes of the body were not written and we need to wait until the
+    // socket is writable again to complete the write
+    return HS_WRITE_RC_CONTINUE;
+  } else if (HTTP_FLAG_CHECK(request->flags, HTTP_CHUNKED_RESPONSE)) {
+    // All bytes of the chunk were written and we need to get the next chunk
+    // from the application.
+    return HS_WRITE_RC_SUCCESS_CHUNK;
+  } else if (HTTP_FLAG_CHECK(request->flags, HTTP_KEEP_ALIVE)) {
+    return HS_WRITE_RC_SUCCESS;
   } else {
-    if (request->bytes_written != request->buffer.length) {
-      // All bytes of the body were not written and we need to wait until the
-      // socket is writable again to complete the write
-      rc = HS_WRITE_RC_CONTINUE;
-    } else if (HTTP_FLAG_CHECK(request->flags, HTTP_CHUNKED_RESPONSE)) {
-      // All bytes of the chunk were written and we need to get the next chunk
-      // from the application.
-      rc = HS_WRITE_RC_SUCCESS_CHUNK;
-    } else {
-      if (HTTP_FLAG_CHECK(request->flags, HTTP_KEEP_ALIVE)) {
-        rc = HS_WRITE_RC_SUCCESS;
-      } else {
-        rc = HS_WRITE_RC_SUCCESS_CLOSE;
-      }
-    }
+    return HS_WRITE_RC_SUCCESS_CLOSE;
   }
-
-  return rc;
 }

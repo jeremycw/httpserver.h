@@ -149,12 +149,12 @@ MunitResult test_respond_grwprintf_truncation_bug(const MunitParameter params[],
   hs_response_set_status(response, 200);
   hs_response_set_header(response, "Content-Type", "text/plain");
 
+  char keys[20][32];
+  char vals[20][128];
   for (int i = 0; i < 20; i++) {
-    char key[32];
-    char val[128];
-    snprintf(key, sizeof(key), "X-Header-%d", i);
-    snprintf(val, sizeof(val), "Lorem ipsum dolor sit amet consectetur adipiscing elit %d", i);
-    hs_response_set_header(response, key, val);
+    snprintf(keys[i], sizeof(keys[i]), "X-Header-%d", i);
+    snprintf(vals[i], sizeof(vals[i]), "Lorem ipsum dolor sit amet consectetur adipiscing elit %d", i);
+    hs_response_set_header(response, keys[i], vals[i]);
   }
 
   char body[64];
@@ -175,12 +175,60 @@ MunitResult test_respond_grwprintf_truncation_bug(const MunitParameter params[],
     }
   }
   munit_assert_ptr_not_null(headers_end);
+  munit_assert_ptr_null(memchr(captured_write_buf, '\0', captured_write_size));
+
+  for (int i = 0; i < 20; i++) {
+    char expected[160];
+    snprintf(expected, sizeof(expected),
+             "X-Header-%d: Lorem ipsum dolor sit amet consectetur adipiscing elit %d\r\n",
+             i, i);
+    size_t hdr_len = (size_t)(headers_end - captured_write_buf) + 2;
+    int found = 0;
+    size_t exp_len = strlen(expected);
+    for (size_t j = 0; j + exp_len <= hdr_len; j++) {
+      if (memcmp(captured_write_buf + j, expected, exp_len) == 0) {
+        found = 1;
+        break;
+      }
+    }
+    munit_assert_true(found);
+  }
 
   char* body_start = headers_end + 4;
   size_t body_size = captured_write_size - (body_start - captured_write_buf);
 
   munit_assert_size(body_size, ==, 64);
   munit_assert_memory_equal(64, body, body_start);
+
+  hs_test_enable_write_stub(0);
+  hs_test_reset_capture();
+  destroy_test_request(request);
+
+  return MUNIT_OK;
+}
+
+MunitResult test_respond_chunk_end_crlf(const MunitParameter params[], void* data) {
+  (void)params;
+  (void)data;
+
+  struct http_request_s* request = setup_test_request();
+  hs_test_reset_capture();
+  hs_test_enable_write_stub(1);
+  hs_test_write_mode = HS_TEST_WRITE_CAPTURE;
+
+  struct http_response_s* response = hs_response_init();
+  hs_request_respond_chunk_end(request, response, test_http_write);
+
+  munit_assert_size(captured_write_size, ==, 5);
+  munit_assert_memory_equal(5, "0\r\n\r\n", captured_write_buf);
+
+  hs_test_reset_capture();
+  response = hs_response_init();
+  hs_response_set_header(response, "Foo-Header", "bar");
+  hs_request_respond_chunk_end(request, response, test_http_write);
+
+  munit_assert_size(captured_write_size, ==, 22);
+  munit_assert_memory_equal(22, "0\r\nFoo-Header: bar\r\n\r\n", captured_write_buf);
 
   hs_test_enable_write_stub(0);
   hs_test_reset_capture();

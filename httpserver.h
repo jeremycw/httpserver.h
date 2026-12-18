@@ -991,7 +991,7 @@ http_response_t *http_response_init() { return hs_response_init(); }
 
 void http_response_header(http_response_t *response, char const *key,
                           char const *value) {
-  return hs_response_set_header(response, key, value);
+  hs_response_set_header(response, key, value);
 }
 
 void http_response_status(http_response_t *response, int status) {
@@ -1100,13 +1100,15 @@ http_string_t hs_request_header(http_request_t *request, char const *key) {
     if (token.type == HSH_TOK_HEADER_KEY && token.len == len) {
       if (_hs_case_insensitive_cmp(&request->buffer.buf[token.index], key,
                                    len)) {
+        if (i + 1 >= request->tokens.size)
+          return (http_string_t){0, 0};
         token = request->tokens.buf[i + 1];
         return (http_string_t){.buf = &request->buffer.buf[token.index],
                                .len = token.len};
       }
     }
   }
-  return (http_string_t){};
+  return (http_string_t){0, 0};
 }
 
 void hs_request_detect_keep_alive_flag(http_request_t *request) {
@@ -1125,8 +1127,12 @@ void hs_request_detect_keep_alive_flag(http_request_t *request) {
 
 int _hs_get_header_key_val(http_request_t *request, http_string_t *key,
                            http_string_t *val, int iter) {
+  if (iter >= request->tokens.size)
+    return 0;
   struct hsh_token_s token = request->tokens.buf[iter];
   if (request->tokens.buf[iter].type == HSH_TOK_HEADERS_DONE)
+    return 0;
+  if (iter + 1 >= request->tokens.size)
     return 0;
   *key = (http_string_t){.buf = &request->buffer.buf[token.index],
                          .len = token.len};
@@ -1167,6 +1173,8 @@ void hs_request_set_keep_alive_flag(http_request_t *request, int directive) {
 }
 
 http_string_t hs_request_chunk(struct http_request_s *request) {
+  if (request->tokens.size <= 0)
+    return (http_string_t){0, 0};
   struct hsh_token_s token = request->tokens.buf[request->tokens.size - 1];
   return (http_string_t){.buf = &request->buffer.buf[token.index],
                          .len = token.len};
@@ -1174,7 +1182,7 @@ http_string_t hs_request_chunk(struct http_request_s *request) {
 
 #line 1 "parser.c"
 
-#line 1 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 1 "src/parser.rl"
 #include <string.h>
 #include <stdlib.h>
 
@@ -1195,11 +1203,11 @@ http_string_t hs_request_chunk(struct http_request_s *request) {
   parser->limit_max = max_len;
 
 
-#line 232 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 237 "src/parser.rl"
 
 
 
-#line 28 "/Users/jeremycw/code/httpserver.h/build/src/parser.c"
+#line 23 "build/src/parser.c"
 static const char _hsh_http_actions[] = {
 	0, 1, 2, 1, 6, 1, 10, 1, 
 	13, 1, 14, 1, 15, 1, 16, 1, 
@@ -1207,12 +1215,9 @@ static const char _hsh_http_actions[] = {
 	10, 2, 4, 10, 2, 5, 14, 2, 
 	5, 16, 2, 5, 17, 2, 7, 10, 
 	2, 8, 10, 2, 10, 11, 2, 12, 
-	13, 2, 13, 14, 3, 3, 9, 10, 
-	3, 4, 10, 6, 3, 7, 4, 10, 
-	3, 9, 3, 10, 3, 13, 5, 14, 
-	3, 13, 14, 12, 3, 14, 12, 13, 
-	4, 5, 14, 12, 13, 4, 13, 5, 
-	14, 12, 4, 14, 12, 13, 15
+	13, 3, 3, 9, 10, 3, 4, 10, 
+	6, 3, 7, 4, 10, 3, 9, 3, 
+	10
 };
 
 static const short _hsh_http_key_offsets[] = {
@@ -1226,9 +1231,8 @@ static const short _hsh_http_key_offsets[] = {
 	567, 583, 597, 599, 603, 606, 609, 612, 
 	615, 618, 621, 622, 623, 624, 631, 632, 
 	632, 633, 634, 635, 642, 643, 643, 644, 
-	652, 661, 669, 677, 686, 688, 697, 698, 
-	699, 699, 699, 713, 713, 713, 721, 729, 
-	729, 729
+	645, 645, 645, 659, 659, 659, 659, 659, 
+	659
 };
 
 static const char _hsh_http_trans_keys[] = {
@@ -1312,18 +1316,9 @@ static const char _hsh_http_trans_keys[] = {
 	13, 101, 10, 13, 100, 13, 10, 48, 
 	13, 48, 57, 65, 70, 97, 102, 10, 
 	13, 10, 48, 13, 48, 57, 65, 70, 
-	97, 102, 10, 48, 13, 48, 49, 57, 
-	65, 70, 97, 102, 10, 13, 48, 49, 
-	57, 65, 70, 97, 102, 13, 48, 49, 
-	57, 65, 70, 97, 102, 13, 48, 49, 
-	57, 65, 70, 97, 102, 10, 13, 48, 
-	49, 57, 65, 70, 97, 102, 13, 48, 
-	10, 13, 48, 49, 57, 65, 70, 97, 
-	102, 13, 10, 9, 32, 34, 44, 47, 
-	58, 123, 125, 40, 41, 59, 64, 91, 
-	93, 13, 48, 49, 57, 65, 70, 97, 
-	102, 13, 48, 49, 57, 65, 70, 97, 
-	102, 0
+	97, 102, 10, 13, 10, 9, 32, 34, 
+	44, 47, 58, 123, 125, 40, 41, 59, 
+	64, 91, 93, 0
 };
 
 static const char _hsh_http_single_lengths[] = {
@@ -1336,10 +1331,9 @@ static const char _hsh_http_single_lengths[] = {
 	9, 10, 10, 10, 10, 10, 10, 10, 
 	10, 8, 2, 4, 3, 3, 3, 3, 
 	3, 3, 1, 1, 1, 1, 1, 0, 
-	1, 1, 1, 1, 1, 0, 1, 2, 
-	3, 2, 2, 3, 2, 3, 1, 1, 
-	0, 0, 8, 0, 0, 2, 2, 0, 
-	0, 0
+	1, 1, 1, 1, 1, 0, 1, 1, 
+	0, 0, 8, 0, 0, 0, 0, 0, 
+	0
 };
 
 static const char _hsh_http_range_lengths[] = {
@@ -1352,10 +1346,9 @@ static const char _hsh_http_range_lengths[] = {
 	3, 3, 3, 3, 3, 3, 3, 3, 
 	3, 3, 0, 0, 0, 0, 0, 0, 
 	0, 0, 0, 0, 0, 3, 0, 0, 
-	0, 0, 0, 3, 0, 0, 0, 3, 
-	3, 3, 3, 3, 0, 3, 0, 0, 
-	0, 0, 3, 0, 0, 3, 3, 0, 
-	0, 0
+	0, 0, 0, 3, 0, 0, 0, 0, 
+	0, 0, 3, 0, 0, 0, 0, 0, 
+	0
 };
 
 static const short _hsh_http_index_offsets[] = {
@@ -1369,9 +1362,8 @@ static const short _hsh_http_index_offsets[] = {
 	516, 530, 542, 545, 550, 554, 558, 562, 
 	566, 570, 574, 576, 578, 580, 585, 587, 
 	588, 590, 592, 594, 599, 601, 602, 604, 
-	610, 617, 623, 629, 636, 639, 646, 648, 
-	650, 651, 652, 664, 665, 666, 672, 678, 
-	679, 680
+	606, 607, 608, 620, 621, 622, 623, 624, 
+	625
 };
 
 static const char _hsh_http_indicies[] = {
@@ -1450,17 +1442,10 @@ static const char _hsh_http_indicies[] = {
 	79, 0, 81, 80, 82, 83, 83, 83, 
 	0, 84, 0, 85, 86, 0, 87, 0, 
 	89, 88, 90, 91, 91, 91, 0, 92, 
-	0, 93, 95, 94, 96, 97, 98, 98, 
-	98, 94, 99, 96, 97, 98, 98, 98, 
-	94, 101, 102, 103, 103, 103, 100, 104, 
-	97, 98, 98, 98, 94, 105, 96, 97, 
-	98, 98, 98, 94, 106, 95, 94, 107, 
-	96, 97, 98, 98, 98, 94, 108, 0, 
-	109, 0, 110, 111, 0, 0, 0, 0, 
-	0, 21, 0, 0, 0, 0, 0, 20, 
-	112, 0, 101, 102, 103, 103, 103, 100, 
-	96, 97, 98, 98, 98, 94, 0, 113, 
-	114, 0
+	0, 93, 94, 0, 95, 0, 96, 97, 
+	0, 0, 0, 0, 0, 21, 0, 0, 
+	0, 0, 0, 20, 98, 0, 99, 0, 
+	100, 101, 0
 };
 
 static const char _hsh_http_trans_targs[] = {
@@ -1468,35 +1453,31 @@ static const char _hsh_http_trans_targs[] = {
 	7, 8, 9, 10, 11, 12, 13, 14, 
 	15, 16, 23, 41, 16, 17, 18, 19, 
 	18, 39, 19, 20, 21, 16, 22, 23, 
-	41, 90, 24, 25, 26, 27, 28, 29, 
+	41, 82, 24, 25, 26, 27, 28, 29, 
 	30, 31, 32, 33, 34, 35, 36, 37, 
 	38, 38, 40, 40, 42, 43, 44, 45, 
 	46, 47, 48, 49, 50, 51, 52, 53, 
 	54, 55, 56, 57, 58, 59, 59, 60, 
 	61, 62, 63, 64, 65, 19, 67, 68, 
-	69, 72, 70, 69, 71, 91, 73, 92, 
-	75, 86, 76, 75, 77, 78, 79, 84, 
-	80, 82, 79, 81, 79, 80, 82, 79, 
-	83, 93, 85, 94, 87, 95, 96, 97, 
-	91, 96, 97
+	69, 72, 70, 69, 71, 83, 73, 84, 
+	75, 78, 76, 75, 77, 85, 79, 86, 
+	87, 88, 83, 85, 87, 88
 };
 
 static const char _hsh_http_trans_actions[] = {
 	17, 19, 3, 5, 22, 5, 3, 1, 
 	0, 0, 0, 0, 0, 0, 0, 3, 
-	0, 64, 64, 64, 5, 3, 0, 25, 
-	25, 56, 5, 3, 5, 52, 52, 52, 
-	52, 43, 5, 5, 5, 5, 5, 5, 
+	0, 61, 61, 61, 5, 3, 0, 25, 
+	25, 53, 5, 3, 5, 49, 49, 49, 
+	49, 43, 5, 5, 5, 5, 5, 5, 
 	5, 5, 5, 5, 5, 5, 5, 3, 
-	0, 25, 60, 37, 5, 5, 5, 5, 
+	0, 25, 57, 37, 5, 5, 5, 5, 
 	5, 5, 5, 5, 5, 5, 5, 5, 
 	5, 5, 5, 5, 3, 0, 25, 25, 
 	5, 5, 5, 5, 5, 40, 0, 0, 
 	46, 0, 0, 7, 0, 28, 0, 11, 
-	46, 0, 0, 7, 0, 28, 76, 9, 
-	76, 49, 72, 76, 80, 80, 68, 85, 
-	76, 90, 76, 90, 0, 11, 31, 34, 
-	9, 13, 15
+	46, 0, 0, 7, 0, 28, 0, 11, 
+	31, 34, 9, 9, 13, 15
 };
 
 static const char _hsh_http_eof_actions[] = {
@@ -1510,23 +1491,22 @@ static const char _hsh_http_eof_actions[] = {
 	17, 17, 17, 17, 17, 17, 17, 17, 
 	17, 17, 17, 17, 17, 17, 17, 17, 
 	17, 17, 17, 17, 17, 17, 17, 17, 
-	17, 17, 17, 17, 17, 17, 17, 17, 
 	0, 0, 0, 0, 0, 0, 0, 0, 
-	0, 0
+	0
 };
 
 static const int hsh_http_start = 1;
-static const int hsh_http_first_final = 90;
+static const int hsh_http_first_final = 82;
 static const int hsh_http_error = 0;
 
 static const int hsh_http_en_chunk_end = 66;
 static const int hsh_http_en_chunked_body = 74;
-static const int hsh_http_en_small_body = 88;
-static const int hsh_http_en_large_body = 89;
+static const int hsh_http_en_small_body = 80;
+static const int hsh_http_en_large_body = 81;
 static const int hsh_http_en_main = 1;
 
 
-#line 235 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 240 "src/parser.rl"
 
 void hsh_parser_init(struct hsh_parser_s* parser) {
   memset(parser, 0, sizeof(struct hsh_parser_s));
@@ -1534,8 +1514,7 @@ void hsh_parser_init(struct hsh_parser_s* parser) {
 }
 
 struct hsh_token_s hsh_parser_exec(struct hsh_parser_s* parser, struct hsh_buffer_s* buffer, int max_buf_capacity) {
-  struct hsh_token_s none = {};
-  none.type = HSH_TOK_NONE;
+  struct hsh_token_s none = {HSH_TOK_NONE, 0, 0, 0};
   if (HTTP_FLAG_CHECK(parser->flags, HSH_P_FLAG_DONE) || parser->sequence_id == buffer->sequence_id) {
     return none;
   }
@@ -1544,7 +1523,7 @@ struct hsh_token_s hsh_parser_exec(struct hsh_parser_s* parser, struct hsh_buffe
   char *p = buffer->buf + buffer->index;
   char *pe = buffer->buf + buffer->length;
   
-#line 373 "/Users/jeremycw/code/httpserver.h/build/src/parser.c"
+#line 335 "build/src/parser.c"
 	{
 	int _klen;
 	unsigned int _trans;
@@ -1619,27 +1598,27 @@ _match:
 		switch ( *_acts++ )
 		{
 	case 0:
-#line 23 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 23 "src/parser.rl"
 	{ HSH_ENTER_TOKEN(HSH_TOK_METHOD, 32) }
 	break;
 	case 1:
-#line 24 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 24 "src/parser.rl"
 	{ HSH_ENTER_TOKEN(HSH_TOK_TARGET, 1024) }
 	break;
 	case 2:
-#line 25 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 25 "src/parser.rl"
 	{ HSH_ENTER_TOKEN(HSH_TOK_VERSION, 16) }
 	break;
 	case 3:
-#line 26 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 26 "src/parser.rl"
 	{ HSH_ENTER_TOKEN(HSH_TOK_HEADER_KEY, 256) }
 	break;
 	case 4:
-#line 27 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 27 "src/parser.rl"
 	{ HSH_ENTER_TOKEN(HSH_TOK_HEADER_VALUE, 4096) }
 	break;
 	case 5:
-#line 28 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 28 "src/parser.rl"
 	{
     parser->token.type = HSH_TOK_BODY;
     parser->token.flags = 0;
@@ -1647,7 +1626,7 @@ _match:
   }
 	break;
 	case 6:
-#line 33 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 33 "src/parser.rl"
 	{
     parser->token.len = p - (buffer->buf + parser->token.index);
     // hsh_token_array_push(&parser->tokens, parser->token);
@@ -1656,27 +1635,27 @@ _match:
   }
 	break;
 	case 7:
-#line 40 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 40 "src/parser.rl"
 	{
     parser->content_length *= 10;
     parser->content_length += (*p) - '0';
   }
 	break;
 	case 8:
-#line 45 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 45 "src/parser.rl"
 	{
     HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_CHUNKED);
   }
 	break;
 	case 9:
-#line 49 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 49 "src/parser.rl"
 	{
     parser->limit_count = 0;
     parser->limit_max = 256;
   }
 	break;
 	case 10:
-#line 54 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 54 "src/parser.rl"
 	{
     parser->limit_count++;
     if (parser->limit_count > parser->limit_max) {
@@ -1686,11 +1665,11 @@ _match:
   }
 	break;
 	case 11:
-#line 62 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 62 "src/parser.rl"
 	{
     buffer->after_headers_index = p - buffer->buf + 1;
     parser->content_remaining = parser->content_length;
-    parser->token = (struct hsh_token_s){ };
+    memset(&parser->token, 0, sizeof(parser->token));
     parser->token.type = HSH_TOK_HEADERS_DONE;
     HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_TOKEN_READY);
     if (HTTP_FLAG_CHECK(parser->flags, HSH_P_FLAG_CHUNKED)) {
@@ -1703,7 +1682,7 @@ _match:
     // The body won't fit into the buffer at maximum capacity.
     } else if (parser->content_length > max_buf_capacity - buffer->after_headers_index) {
       HTTP_FLAG_SET(parser->token.flags, HSH_TOK_FLAG_STREAMED_BODY);
-      cs = 89;
+      cs = 81;
       {p++; goto _out; }
     } else {
       // Resize the buffer to hold the full body
@@ -1711,19 +1690,19 @@ _match:
         buffer->buf = (char*)realloc(buffer->buf, parser->content_length + buffer->after_headers_index);
         buffer->capacity = parser->content_length + buffer->after_headers_index;
       }
-      cs = 88;
+      cs = 80;
       {p++; goto _out; }
     }
   }
 	break;
 	case 12:
-#line 91 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 91 "src/parser.rl"
 	{
     parser->content_length = 0;
   }
 	break;
 	case 13:
-#line 95 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 95 "src/parser.rl"
 	{
     if ((*p) >= 'A' && (*p) <= 'F') {
       parser->content_length *= 0x10;
@@ -1738,10 +1717,10 @@ _match:
   }
 	break;
 	case 14:
-#line 108 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 108 "src/parser.rl"
 	{
     char* last_body_byte = buffer->buf + parser->token.index + parser->content_length - 1;
-    if (pe >= last_body_byte) {
+    if (pe > last_body_byte) {
       p = last_body_byte;
       parser->token.len = parser->content_length;
       HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_TOKEN_READY);
@@ -1750,10 +1729,13 @@ _match:
     // The current chunk is at the end of the buffer and the buffer cannot be expanded.
     // Move the remaining contents of the buffer to just after the headers to free up
     // capacity in the buffer.
-    } else if (p - buffer->buf + parser->content_length > max_buf_capacity) {
-      memcpy(buffer->buf + buffer->after_headers_index, p, pe - p);
-      buffer->length = buffer->after_headers_index + pe - p;
-      p = buffer->buf + buffer->after_headers_index;
+    } else if (parser->token.index > buffer->after_headers_index &&
+               parser->token.index + parser->content_length > max_buf_capacity) {
+      int rem = pe - (buffer->buf + parser->token.index);
+      memmove(buffer->buf + buffer->after_headers_index,
+              buffer->buf + parser->token.index, rem);
+      buffer->length = buffer->after_headers_index + rem;
+      p = buffer->buf + buffer->length;
       parser->token.index = buffer->after_headers_index;
       parser->sequence_id = buffer->sequence_id;
       p--;
@@ -1762,7 +1744,7 @@ _match:
   }
 	break;
 	case 15:
-#line 130 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 133 "src/parser.rl"
 	{
     // write 0 byte body to tokens
     parser->token.type = HSH_TOK_BODY;
@@ -1775,13 +1757,13 @@ _match:
   }
 	break;
 	case 16:
-#line 141 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 144 "src/parser.rl"
 	{
     parser->token.index = buffer->after_headers_index;
     parser->token.len = parser->content_length;
     HTTP_FLAG_SET(parser->token.flags, HSH_TOK_FLAG_SMALL_BODY);
     char* last_body_byte = buffer->buf + parser->token.index + parser->content_length - 1;
-    if (pe >= last_body_byte) {
+    if (pe > last_body_byte) {
       HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_TOKEN_READY);
       HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_DONE);
     }
@@ -1791,11 +1773,11 @@ _match:
   }
 	break;
 	case 17:
-#line 155 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 158 "src/parser.rl"
 	{
     parser->token.index = buffer->after_headers_index;
     char* last_body_byte = buffer->buf + buffer->after_headers_index + parser->content_remaining - 1;
-    if (pe >= last_body_byte) {
+    if (pe > last_body_byte) {
       parser->token.flags = HSH_TOK_FLAG_BODY_FINAL;
       parser->token.len = parser->content_remaining;
       parser->content_remaining = 0;
@@ -1814,13 +1796,15 @@ _match:
   }
 	break;
 	case 18:
-#line 176 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 179 "src/parser.rl"
 	{
-    // parser->rc = (int8_t)HSH_PARSER_ERR;
+    parser->token.type = HSH_TOK_ERR;
+    HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_TOKEN_READY);
+    HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_DONE);
     {p++; goto _out; }
   }
 	break;
-#line 649 "/Users/jeremycw/code/httpserver.h/build/src/parser.c"
+#line 596 "build/src/parser.c"
 		}
 	}
 
@@ -1837,13 +1821,15 @@ _again:
 	while ( __nacts-- > 0 ) {
 		switch ( *__acts++ ) {
 	case 18:
-#line 176 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 179 "src/parser.rl"
 	{
-    // parser->rc = (int8_t)HSH_PARSER_ERR;
+    parser->token.type = HSH_TOK_ERR;
+    HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_TOKEN_READY);
+    HTTP_FLAG_SET(parser->flags, HSH_P_FLAG_DONE);
     {p++; goto _out; }
   }
 	break;
-#line 672 "/Users/jeremycw/code/httpserver.h/build/src/parser.c"
+#line 619 "build/src/parser.c"
 		}
 	}
 	}
@@ -1851,7 +1837,7 @@ _again:
 	_out: {}
 	}
 
-#line 252 "/Users/jeremycw/code/httpserver.h/src/parser.rl"
+#line 256 "src/parser.rl"
   parser->state = cs;
   buffer->index = p - buffer->buf;
   if (HTTP_FLAG_CHECK(parser->flags, HSH_P_FLAG_TOKEN_READY)) {
@@ -1865,6 +1851,7 @@ _again:
 
 #line 1 "read_socket.c"
 #include <assert.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -1901,8 +1888,10 @@ int _hs_read_into_buffer(struct hsh_buffer_s *buffer, int request_socket,
                          int64_t max_request_buf_capacity) {
   int bytes;
   do {
-    bytes = read(request_socket, buffer->buf + buffer->length,
-                 buffer->capacity - buffer->length);
+    do {
+      bytes = read(request_socket, buffer->buf + buffer->length,
+                   buffer->capacity - buffer->length);
+    } while (bytes < 0 && errno == EINTR);
     if (bytes > 0)
       buffer->length += bytes;
 
@@ -1940,15 +1929,19 @@ _hs_parse_buffer_and_exec_user_cb(http_request_t *request,
   enum hs_read_rc_e rc = HS_READ_RC_SUCCESS;
 
   do {
+    int32_t old_capacity = request->buffer.capacity;
     struct hsh_token_s token = hsh_parser_exec(
         &request->parser, &request->buffer, max_request_buf_capacity);
+    request->server->memused += request->buffer.capacity - old_capacity;
 
     switch (token.type) {
     case HSH_TOK_HEADERS_DONE:
       _hs_token_array_push(&request->tokens, token);
-      if (HTTP_FLAG_CHECK(token.flags, HSH_TOK_FLAG_STREAMED_BODY) ||
-          HTTP_FLAG_CHECK(token.flags, HSH_TOK_FLAG_NO_BODY)) {
+      if (HTTP_FLAG_CHECK(token.flags, HSH_TOK_FLAG_STREAMED_BODY)) {
         HTTP_FLAG_SET(request->flags, HTTP_FLG_STREAMED);
+        _hs_exec_callback(request, request->server->request_handler);
+        return rc;
+      } else if (HTTP_FLAG_CHECK(token.flags, HSH_TOK_FLAG_NO_BODY)) {
         _hs_exec_callback(request, request->server->request_handler);
         return rc;
       }
@@ -1966,9 +1959,7 @@ _hs_parse_buffer_and_exec_user_cb(http_request_t *request,
           // body has finished streaming. This is natural when dealing with
           // chunked request bodies but requires us to inject a zero length
           // body for non-chunked requests.
-          struct hsh_token_s token = {};
-          memset(&token, 0, sizeof(struct hsh_token_s));
-          token.type = HSH_TOK_BODY;
+          struct hsh_token_s token = {HSH_TOK_BODY, 0, 0, 0};
           _hs_token_array_push(&request->tokens, token);
           _hs_exec_callback(request, request->chunk_cb);
         } else {
@@ -2004,6 +1995,7 @@ enum hs_read_rc_e hs_read_request_and_exec_user_cb(http_request_t *request,
     _hs_buffer_init(&request->buffer, opts.initial_request_buf_capacity,
                     &request->server->memused);
     hsh_parser_init(&request->parser);
+    request->tokens.size = 0;
   }
 
   if (_hs_buffer_requires_read(&request->buffer)) {
@@ -2011,7 +2003,8 @@ enum hs_read_rc_e hs_read_request_and_exec_user_cb(http_request_t *request,
                                      &request->server->memused,
                                      opts.max_request_buf_capacity);
 
-    if (bytes == opts.eof_rc) {
+    if (bytes == opts.eof_rc ||
+        (bytes < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
       return HS_READ_RC_SOCKET_ERR;
     }
   }
@@ -2127,16 +2120,16 @@ void _grwprintf(grwprintf_t *ctx, char const *fmt, ...) {
 
   int bytes =
       vsnprintf(ctx->buf + ctx->size, ctx->capacity - ctx->size, fmt, args);
-  if (bytes + ctx->size > ctx->capacity) {
+  if (bytes + ctx->size >= ctx->capacity) {
     va_end(args);
     *ctx->memused -= ctx->capacity;
-    while (bytes + ctx->size > ctx->capacity)
+    while (bytes + ctx->size >= ctx->capacity)
       ctx->capacity *= 2;
     *ctx->memused += ctx->capacity;
     ctx->buf = (char *)realloc(ctx->buf, ctx->capacity);
     assert(ctx->buf != NULL);
     va_start(args, fmt);
-    bytes +=
+    bytes =
         vsnprintf(ctx->buf + ctx->size, ctx->capacity - ctx->size, fmt, args);
   }
   ctx->size += bytes;
@@ -2229,7 +2222,9 @@ void hs_request_respond_chunk(http_request_t *request,
   }
   request->chunk_cb = cb;
   _grwprintf(&printctx, "%X\r\n", response->content_length);
-  _grwmemcpy(&printctx, response->body, response->content_length);
+  if (response->body && response->content_length > 0) {
+    _grwmemcpy(&printctx, response->body, response->content_length);
+  }
   _grwprintf(&printctx, "\r\n");
   _http_perform_response(request, response, &printctx, http_write);
 }
@@ -2243,7 +2238,6 @@ void hs_request_respond_chunk_end(http_request_t *request,
   _grwprintf_init(&printctx, HTTP_RESPONSE_BUF_SIZE, &request->server->memused);
   _grwprintf(&printctx, "0\r\n");
   _http_serialize_headers_list(response, &printctx);
-  _grwprintf(&printctx, "\r\n");
   HTTP_FLAG_CLEAR(request->flags, HTTP_CHUNKED_RESPONSE);
   _http_perform_response(request, response, &printctx, http_write);
 }
@@ -2469,35 +2463,35 @@ ssize_t hs_test_write(int fd, char const *data, size_t size);
 // chunked the chunk_cb callback will be invoked signalling to the user code
 // that another chunk is ready to be written.
 enum hs_write_rc_e hs_write_socket(http_request_t *request) {
-  int bytes =
-      write(request->socket, request->buffer.buf + request->bytes_written,
-            request->buffer.length - request->bytes_written);
+  ssize_t bytes;
+  do {
+    bytes = write(request->socket, request->buffer.buf + request->bytes_written,
+                  request->buffer.length - request->bytes_written);
+  } while (bytes < 0 && errno == EINTR);
+
+  if (bytes < 0) {
+    if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      return HS_WRITE_RC_CONTINUE;
+    }
+    return HS_WRITE_RC_SOCKET_ERR;
+  }
+
   if (bytes > 0)
     request->bytes_written += bytes;
 
-  enum hs_write_rc_e rc = HS_WRITE_RC_SUCCESS;
-
-  if (errno == EPIPE) {
-    rc = HS_WRITE_RC_SOCKET_ERR;
+  if (request->bytes_written != request->buffer.length) {
+    // All bytes of the body were not written and we need to wait until the
+    // socket is writable again to complete the write
+    return HS_WRITE_RC_CONTINUE;
+  } else if (HTTP_FLAG_CHECK(request->flags, HTTP_CHUNKED_RESPONSE)) {
+    // All bytes of the chunk were written and we need to get the next chunk
+    // from the application.
+    return HS_WRITE_RC_SUCCESS_CHUNK;
+  } else if (HTTP_FLAG_CHECK(request->flags, HTTP_KEEP_ALIVE)) {
+    return HS_WRITE_RC_SUCCESS;
   } else {
-    if (request->bytes_written != request->buffer.length) {
-      // All bytes of the body were not written and we need to wait until the
-      // socket is writable again to complete the write
-      rc = HS_WRITE_RC_CONTINUE;
-    } else if (HTTP_FLAG_CHECK(request->flags, HTTP_CHUNKED_RESPONSE)) {
-      // All bytes of the chunk were written and we need to get the next chunk
-      // from the application.
-      rc = HS_WRITE_RC_SUCCESS_CHUNK;
-    } else {
-      if (HTTP_FLAG_CHECK(request->flags, HTTP_KEEP_ALIVE)) {
-        rc = HS_WRITE_RC_SUCCESS;
-      } else {
-        rc = HS_WRITE_RC_SUCCESS_CLOSE;
-      }
-    }
+    return HS_WRITE_RC_SUCCESS_CLOSE;
   }
-
-  return rc;
 }
 
 #line 1 "connection.c"
@@ -2609,9 +2603,10 @@ http_request_t *hs_server_accept_connection(http_server_t *server,
   http_request_t *request = NULL;
   int sock = 0;
 
+  server->len = sizeof(server->addr);
   sock = accept(server->socket, (struct sockaddr *)&server->addr, &server->len);
 
-  if (sock > 0) {
+  if (sock >= 0) {
     int flags = fcntl(sock, F_GETFL, 0);
     fcntl(sock, F_SETFL, flags | O_NONBLOCK);
 
@@ -2622,8 +2617,6 @@ http_request_t *hs_server_accept_connection(http_server_t *server,
 }
 
 #line 1 "io_events.c"
-#include <stdlib.h>
-
 #ifdef KQUEUE
 #include <sys/event.h>
 #else
@@ -2682,6 +2675,9 @@ void _hs_write_socket_and_handle_return_code(http_request_t *request) {
     break;
   case HS_WRITE_RC_SUCCESS:
     // Response complete, keep-alive connection
+    request->tokens.size = 0;
+    request->flags = HTTP_AUTOMATIC;
+    request->chunk_cb = NULL;
     hs_request_begin_read(request);
     break;
   case HS_WRITE_RC_SUCCESS_CHUNK:

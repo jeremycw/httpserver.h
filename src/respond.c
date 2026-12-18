@@ -104,16 +104,16 @@ void _grwprintf(grwprintf_t *ctx, char const *fmt, ...) {
 
   int bytes =
       vsnprintf(ctx->buf + ctx->size, ctx->capacity - ctx->size, fmt, args);
-  if (bytes + ctx->size > ctx->capacity) {
+  if (bytes + ctx->size >= ctx->capacity) {
     va_end(args);
     *ctx->memused -= ctx->capacity;
-    while (bytes + ctx->size > ctx->capacity)
+    while (bytes + ctx->size >= ctx->capacity)
       ctx->capacity *= 2;
     *ctx->memused += ctx->capacity;
     ctx->buf = (char *)realloc(ctx->buf, ctx->capacity);
     assert(ctx->buf != NULL);
     va_start(args, fmt);
-    bytes +=
+    bytes =
         vsnprintf(ctx->buf + ctx->size, ctx->capacity - ctx->size, fmt, args);
   }
   ctx->size += bytes;
@@ -206,7 +206,9 @@ void hs_request_respond_chunk(http_request_t *request,
   }
   request->chunk_cb = cb;
   _grwprintf(&printctx, "%X\r\n", response->content_length);
-  _grwmemcpy(&printctx, response->body, response->content_length);
+  if (response->body && response->content_length > 0) {
+    _grwmemcpy(&printctx, response->body, response->content_length);
+  }
   _grwprintf(&printctx, "\r\n");
   _http_perform_response(request, response, &printctx, http_write);
 }
@@ -220,7 +222,6 @@ void hs_request_respond_chunk_end(http_request_t *request,
   _grwprintf_init(&printctx, HTTP_RESPONSE_BUF_SIZE, &request->server->memused);
   _grwprintf(&printctx, "0\r\n");
   _http_serialize_headers_list(response, &printctx);
-  _grwprintf(&printctx, "\r\n");
   HTTP_FLAG_CLEAR(request->flags, HTTP_CHUNKED_RESPONSE);
   _http_perform_response(request, response, &printctx, http_write);
 }

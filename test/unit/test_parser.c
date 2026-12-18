@@ -262,3 +262,86 @@ MunitResult test_parser_chunked_body_partial(const MunitParameter params[],
 
   return MUNIT_OK;
 }
+
+MunitResult test_parser_body_off_by_one(const MunitParameter params[], void *data) {
+  (void)params;
+  (void)data;
+
+  // Small body missing 1 byte (pe == last_body_byte)
+  char const *req_short =
+      "POST /foo HTTP/1.1\r\nContent-Length: 16\r\n\r\naaaaaaaaaaaaaaa";
+  struct hsh_parser_s parser = {0};
+  struct hsh_buffer_s buffer = {0};
+  setup_buffer_and_parser(&parser, &buffer, req_short);
+
+  struct hsh_token_s out;
+  int saw_body = 0;
+  while ((out = hsh_parser_exec(&parser, &buffer, 1024)).type != HSH_TOK_NONE) {
+    if (out.type == HSH_TOK_BODY) {
+      saw_body = 1;
+    }
+  }
+  munit_assert_false(saw_body);
+
+  buffer.buf[buffer.length++] = 'a';
+  buffer.sequence_id++;
+  out = hsh_parser_exec(&parser, &buffer, 1024);
+  munit_assert_int(out.type, ==, HSH_TOK_BODY);
+  munit_assert_int(out.len, ==, 16);
+  munit_assert_memory_equal(16, "aaaaaaaaaaaaaaaa", &buffer.buf[out.index]);
+  free(buffer.buf);
+
+  // Chunked body missing 1 byte (pe == last_body_byte)
+  char const *chunk_short =
+      "POST /c HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nabcd";
+  memset(&parser, 0, sizeof(parser));
+  memset(&buffer, 0, sizeof(buffer));
+  setup_buffer_and_parser(&parser, &buffer, chunk_short);
+
+  saw_body = 0;
+  while ((out = hsh_parser_exec(&parser, &buffer, 1024)).type != HSH_TOK_NONE) {
+    if (out.type == HSH_TOK_BODY) {
+      saw_body = 1;
+    }
+  }
+  munit_assert_false(saw_body);
+
+  memcpy(buffer.buf + buffer.length, "e\r\n0\r\n\r\n", 8);
+  buffer.length += 8;
+  buffer.sequence_id++;
+
+  out = hsh_parser_exec(&parser, &buffer, 1024);
+  munit_assert_int(out.type, ==, HSH_TOK_BODY);
+  munit_assert_int(out.len, ==, 5);
+  munit_assert_memory_equal(5, "abcde", &buffer.buf[out.index]);
+
+  out = hsh_parser_exec(&parser, &buffer, 1024);
+  munit_assert_int(out.type, ==, HSH_TOK_BODY);
+  munit_assert_int(out.len, ==, 0);
+
+  free(buffer.buf);
+  return MUNIT_OK;
+}
+
+MunitResult test_parser_malformed_request_error(const MunitParameter params[], void *data) {
+  (void)params;
+  (void)data;
+
+  char const *bad = "INVALID\r\n\r\n";
+  struct hsh_parser_s parser = {0};
+  struct hsh_buffer_s buffer = {0};
+  setup_buffer_and_parser(&parser, &buffer, bad);
+
+  struct hsh_token_s out;
+  int saw_err = 0;
+  while ((out = hsh_parser_exec(&parser, &buffer, 1024)).type != HSH_TOK_NONE) {
+    if (out.type == HSH_TOK_ERR) {
+      saw_err = 1;
+      break;
+    }
+  }
+  munit_assert_true(saw_err);
+
+  free(buffer.buf);
+  return MUNIT_OK;
+}

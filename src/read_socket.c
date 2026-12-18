@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -35,8 +36,10 @@ int _hs_read_into_buffer(struct hsh_buffer_s *buffer, int request_socket,
                          int64_t max_request_buf_capacity) {
   int bytes;
   do {
-    bytes = read(request_socket, buffer->buf + buffer->length,
-                 buffer->capacity - buffer->length);
+    do {
+      bytes = read(request_socket, buffer->buf + buffer->length,
+                   buffer->capacity - buffer->length);
+    } while (bytes < 0 && errno == EINTR);
     if (bytes > 0)
       buffer->length += bytes;
 
@@ -74,15 +77,19 @@ _hs_parse_buffer_and_exec_user_cb(http_request_t *request,
   enum hs_read_rc_e rc = HS_READ_RC_SUCCESS;
 
   do {
+    int32_t old_capacity = request->buffer.capacity;
     struct hsh_token_s token = hsh_parser_exec(
         &request->parser, &request->buffer, max_request_buf_capacity);
+    request->server->memused += request->buffer.capacity - old_capacity;
 
     switch (token.type) {
     case HSH_TOK_HEADERS_DONE:
       _hs_token_array_push(&request->tokens, token);
-      if (HTTP_FLAG_CHECK(token.flags, HSH_TOK_FLAG_STREAMED_BODY) ||
-          HTTP_FLAG_CHECK(token.flags, HSH_TOK_FLAG_NO_BODY)) {
+      if (HTTP_FLAG_CHECK(token.flags, HSH_TOK_FLAG_STREAMED_BODY)) {
         HTTP_FLAG_SET(request->flags, HTTP_FLG_STREAMED);
+        _hs_exec_callback(request, request->server->request_handler);
+        return rc;
+      } else if (HTTP_FLAG_CHECK(token.flags, HSH_TOK_FLAG_NO_BODY)) {
         _hs_exec_callback(request, request->server->request_handler);
         return rc;
       }
@@ -100,9 +107,7 @@ _hs_parse_buffer_and_exec_user_cb(http_request_t *request,
           // body has finished streaming. This is natural when dealing with
           // chunked request bodies but requires us to inject a zero length
           // body for non-chunked requests.
-          struct hsh_token_s token = {};
-          memset(&token, 0, sizeof(struct hsh_token_s));
-          token.type = HSH_TOK_BODY;
+          struct hsh_token_s token = {HSH_TOK_BODY, 0, 0, 0};
           _hs_token_array_push(&request->tokens, token);
           _hs_exec_callback(request, request->chunk_cb);
         } else {
@@ -138,6 +143,7 @@ enum hs_read_rc_e hs_read_request_and_exec_user_cb(http_request_t *request,
     _hs_buffer_init(&request->buffer, opts.initial_request_buf_capacity,
                     &request->server->memused);
     hsh_parser_init(&request->parser);
+    request->tokens.size = 0;
   }
 
   if (_hs_buffer_requires_read(&request->buffer)) {
@@ -145,7 +151,8 @@ enum hs_read_rc_e hs_read_request_and_exec_user_cb(http_request_t *request,
                                      &request->server->memused,
                                      opts.max_request_buf_capacity);
 
-    if (bytes == opts.eof_rc) {
+    if (bytes == opts.eof_rc ||
+        (bytes < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
       return HS_READ_RC_SOCKET_ERR;
     }
   }
